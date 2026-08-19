@@ -101,6 +101,11 @@ main{max-width:880px;margin:0 auto;padding:18px 14px 90px}
 .play:hover{opacity:.85}
 .play:active{transform:scale(.9)}
 .play.on{animation:pulse .9s ease-in-out infinite}
+.allbtn{margin-top:11px;font:inherit;font-size:12px;letter-spacing:.06em;padding:6px 13px;
+  border:1px solid var(--ai);background:transparent;color:var(--ai);cursor:pointer;border-radius:2px;
+  transition:background .15s,color .15s}
+.allbtn:hover{background:var(--ai-soft)}
+.allbtn.on{background:var(--shu);border-color:var(--shu);color:#fff}
 @keyframes pulse{50%{box-shadow:0 0 0 6px rgba(194,64,44,.18)}}
 .empty{text-align:center;color:var(--muted);padding:60px 20px;font-size:14px}
 .tip{background:#fff8e8;border:1px solid #e8d9a8;color:#6b5a25;font-size:13px;
@@ -760,6 +765,7 @@ if(synth){
 }
 
 function stopAll(){
+  stopSeq();
   if(keepAlive){clearInterval(keepAlive); keepAlive = null;}
   if(curBtn){curBtn.classList.remove('on'); curBtn.textContent = '音'; curBtn = null;}
   try{ synth && synth.cancel(); }catch(e){}
@@ -792,6 +798,35 @@ function speak(text, btn){
   // cancel 之後需要一點時間，否則部分 Android Chrome 不會發聲
   setTimeout(go, 90);
 }
+/* ===== 連續播放（整個句型的例句） ===== */
+let seqBtn = null, seqTimer = null;
+function stopSeq(){
+  if(seqTimer){ clearTimeout(seqTimer); seqTimer = null; }
+  if(seqBtn){ seqBtn.classList.remove("on"); seqBtn.textContent = seqBtn.dataset.label; seqBtn = null; }
+}
+function playAll(texts, btn){
+  if(!synth){ showTip("這個瀏覽器不支援語音朗讀，建議改用 Chrome 或 Safari。"); return; }
+  const same = (seqBtn === btn);
+  stopAll();                              // 內含 stopSeq，也會停掉單句播放
+  if(same) return;                        // 再按一次＝停止
+  seqBtn = btn;
+  btn.classList.add("on");
+  btn.textContent = "■ 停止播放";
+  let i = 0;
+  const next = () => {
+    if(seqBtn !== btn) return;            // 已被其他操作中斷
+    if(i >= texts.length){ stopSeq(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i++]);
+    u.lang = "ja-JP";
+    if(jaVoice) u.voice = jaVoice;
+    u.rate = parseFloat(document.getElementById("rate").value);
+    u.pitch = 1;
+    u.onend = u.onerror = () => { if(seqBtn === btn) seqTimer = setTimeout(next, 320); };
+    synth.speak(u);
+  };
+  setTimeout(next, 90);                   // cancel 後需留一點時間，否則部分 Android 不發聲
+}
+
 function showTip(msg){
   const t = document.getElementById('tip');
   t.textContent = msg; t.style.display = 'block';
@@ -865,6 +900,7 @@ function render(){
         <h2 class="pat">${esc(p.t)}<span class="tag ${p.l === 'N4' ? 'n4' : 'n5'}">${p.l}</span></h2>
         <div class="form">接續　${esc(p.f)}</div>
         <p class="note">${esc(p.d)}</p>
+        <button class="allbtn" data-i="${i}" data-label="▶ 播放全部 ${p.ex.length} 句" title="連續播放「${esc(p.t)}」的全部例句">▶ 播放全部 ${p.ex.length} 句</button>
       </div>
       <div class="ex-list">
         ${p.ex.map((e, j) => `<div class="ex">
@@ -881,6 +917,9 @@ function render(){
   listEl.innerHTML = html;
   listEl.querySelectorAll('.play').forEach(b => {
     b.onclick = () => speak(hits[+b.dataset.i].ex[+b.dataset.j].j, b);
+  });
+  listEl.querySelectorAll('.allbtn').forEach(b => {
+    b.onclick = () => playAll(hits[+b.dataset.i].ex.map(e => e.j), b);
   });
 }
 
